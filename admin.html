@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8efed">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Admin Login | Dental Portfolio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .admin-shell{min-height:calc(100vh - 100px);display:grid;place-items:center;padding:45px 20px 90px}
+    .admin-card{width:min(440px,100%);padding:42px;background:rgba(255,255,255,.78);border:1px solid rgba(198,156,154,.35);border-radius:24px;box-shadow:var(--shadow)}
+    .admin-card h1{font:500 46px/1 var(--serif);color:var(--plum);margin:0 0 10px}
+    .admin-card>p{color:#806f72;font-size:13px;margin:0 0 26px}
+    .admin-field{display:block;margin:17px 0}
+    .admin-field span{display:block;font-size:11px;font-weight:700;color:var(--plum);margin-bottom:7px}
+    .admin-field input{width:100%;padding:14px 15px;border:1px solid rgba(167,123,128,.35);border-radius:12px;background:#fff;color:var(--ink);font:14px var(--sans);outline:none}
+    .admin-field input:focus{border-color:var(--mauve);box-shadow:0 0 0 3px rgba(198,156,154,.15)}
+    .admin-submit{width:100%;border:0;cursor:pointer;margin-top:10px}
+    .admin-message{min-height:22px;margin:14px 0 0!important;font-size:12px!important;color:var(--mauve)!important}
+    .admin-back{display:inline-block;margin-top:22px;font-size:11px;color:var(--mauve);font-weight:700}
+    .admin-mark{width:54px;height:54px;border:1px solid var(--pink);border-radius:50%;display:grid;place-items:center;color:var(--mauve);font:28px var(--serif);margin-bottom:25px}
+    @media(max-width:520px){.admin-card{padding:30px 23px}.admin-card h1{font-size:40px}}
+  </style>
+</head>
+<body>
+  <div class="scroll-progress" aria-hidden="true"><span></span></div>
+  <header class="site-header">
+    <a class="brand" href="index.html"><span class="brand-mark">✧</span><span><strong>Dental Portfolio</strong><small>ADMINISTRATION</small></span></a>
+    <a class="header-cta" href="index.html">View Website <span>↗</span></a>
+  </header>
+  <main class="admin-shell">
+    <section class="admin-card" aria-labelledby="admin-title">
+      <div class="admin-mark" aria-hidden="true">✧</div>
+      <p class="eyebrow">PRIVATE ACCESS</p>
+      <h1 id="admin-title">Welcome back.</h1>
+      <p>Sign in with your administrator account to manage your dental portfolio.</p>
+      <form id="admin-login-form">
+        <label class="admin-field"><span>Email address</span><input id="admin-email" type="email" autocomplete="username" required placeholder="Your admin email"></label>
+        <label class="admin-field"><span>Password</span><input id="admin-password" type="password" autocomplete="current-password" required placeholder="Your password"></label>
+        <button class="button button-primary admin-submit" id="admin-submit" type="submit">Sign In <span>→</span></button>
+      </form>
+      <p class="admin-message" id="admin-message" role="status" aria-live="polite"></p>
+      <a class="admin-back" href="index.html">← Back to portfolio</a>
+    </section>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>
