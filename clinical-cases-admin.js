@@ -4,6 +4,19 @@
   const MAX_BYTES = 10 * 1024 * 1024;
   const BUCKET = "clinical-cases";
   const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+  const DEFAULT_CATEGORIES = [
+    { name: "Restorative Dentistry", summary: "A restorative dental case focused on restoring tooth structure, function, and natural appearance through appropriate restorative treatment." },
+    { name: "Endodontics", summary: "An endodontic case focused on managing pulpal and periapical conditions to preserve the natural tooth." },
+    { name: "Prosthodontics", summary: "A prosthodontic case focused on restoring oral function, comfort, and aesthetics through dental rehabilitation." },
+    { name: "Periodontics", summary: "A periodontal case focused on the management of periodontal conditions and the maintenance of supporting tissues." },
+    { name: "Orthodontics", summary: "An orthodontic case focused on improving dental alignment, occlusion, and overall smile harmony." },
+    { name: "Oral Surgery", summary: "An oral surgery case documenting the management of an oral or dentoalveolar condition through a surgical approach." },
+    { name: "Pediatric Dentistry", summary: "A pediatric dental case focused on maintaining or restoring oral health and function in a child patient." },
+    { name: "Aesthetic Dentistry", summary: "An aesthetic dental case focused on improving smile appearance while maintaining appropriate dental function." },
+    { name: "Dental Implant", summary: "An implant dentistry case focused on replacing missing teeth and restoring oral function and aesthetics." },
+    { name: "Preventive Dentistry", summary: "A preventive dental case focused on maintaining oral health and reducing the risk of future dental disease." }
+  ];
+  const SUMMARY_BY_CATEGORY = Object.fromEntries(DEFAULT_CATEGORIES.map(item => [item.name.toLowerCase(), item.summary]));
   let db, categories = [], cases = [], editing = null;
   let existingBefore = null, existingAfter = null;
 
@@ -27,7 +40,12 @@
     const { data: allowed, error } = await db.rpc("is_admin");
     if (error || allowed !== true) return;
     bindUI();
-    await loadAll();
+    try {
+      await ensureDefaultCategories();
+      await loadAll();
+    } catch (err) {
+      message("Could not prepare case categories: " + (err.message || "Unknown error"), true);
+    }
   }
 
   function bindUI() {
@@ -43,6 +61,10 @@
     $("case-title").addEventListener("input", () => { if (!$("case-id").value || !$("case-slug").dataset.touched) $("case-slug").value = slugify($("case-title").value); });
     $("case-slug").addEventListener("input", () => $("case-slug").dataset.touched = "1");
     $("case-form").addEventListener("submit", saveCase);
+    $("case-category").addEventListener("change", autofillSummary);
+    $("case-summary").addEventListener("input", () => {
+      $("case-summary").dataset.autofilled = "false";
+    });
     $("category-form").addEventListener("submit", addCategory);
     $("case-before").addEventListener("change", () => previewFile("case-before", "before-preview"));
     $("case-after").addEventListener("change", () => previewFile("case-after", "after-preview"));
@@ -59,6 +81,33 @@
       const btn = e.target.closest("button[data-id]");
       if (btn) await deleteCategory(btn.dataset.id);
     });
+  }
+
+  async function ensureDefaultCategories() {
+    const { data, error } = await db.from("case_categories").select("name,slug");
+    if (error) throw error;
+    const existing = new Set((data || []).map(item => item.name.trim().toLowerCase()));
+    const missing = DEFAULT_CATEGORIES
+      .filter(item => !existing.has(item.name.toLowerCase()))
+      .map((item, index) => ({
+        name: item.name,
+        slug: slugify(item.name),
+        sort_order: (data || []).length + index
+      }));
+    if (!missing.length) return;
+    const { error: insertError } = await db.from("case_categories").insert(missing);
+    if (insertError) throw insertError;
+  }
+
+  function autofillSummary() {
+    const selected = categories.find(item => item.id === $("case-category").value);
+    const summary = selected ? SUMMARY_BY_CATEGORY[selected.name.trim().toLowerCase()] : "";
+    const field = $("case-summary");
+    if (!summary) return;
+    if (!field.value.trim() || field.dataset.autofilled === "true") {
+      field.value = summary;
+      field.dataset.autofilled = "true";
+    }
   }
 
   async function loadAll() {
@@ -126,6 +175,7 @@
     renderCategoryOptions(item?.category_id || "");
     $("case-order").value = item?.sort_order ?? cases.length;
     $("case-summary").value = item?.summary || "";
+    $("case-summary").dataset.autofilled = "false";
     $("case-diagnosis").value = item?.diagnosis || "";
     $("case-treatment").value = item?.treatment || "";
     $("case-outcome").value = item?.outcome || "";
