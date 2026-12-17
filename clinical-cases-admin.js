@@ -1,0 +1,238 @@
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const MAX_BYTES = 10 * 1024 * 1024;
+  const BUCKET = "clinical-cases";
+  const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+  let db, categories = [], cases = [], editing = null;
+  let existingBefore = null, existingAfter = null;
+
+  const message = (text, error = false) => {
+    $("case-message").textContent = text;
+    $("case-message").classList.toggle("error", error);
+  };
+  const slugify = (value) => value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 140);
+  const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const publicUrl = (path) => path ? db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl : "";
+  const setPreview = (id, path) => {
+    const el = $(id);
+    el.innerHTML = path ? '<img alt="Current clinical image" src="' + escapeHtml(publicUrl(path)) + '">' : '<span class="muted">No image uploaded</span>';
+  };
+
+  async function initCases() {
+    if (!window.supabase || !window.SUPABASE_URL || !window.SUPABASE_PUBLISHABLE_KEY) return;
+    db = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_PUBLISHABLE_KEY);
+    const { data: { session } } = await db.auth.getSession();
+    if (!session) return;
+    const { data: allowed, error } = await db.rpc("is_admin");
+    if (error || allowed !== true) return;
+    bindUI();
+    await loadAll();
+  }
+
+  function bindUI() {
+    document.querySelectorAll(".dash-nav button").forEach(btn => btn.addEventListener("click", () => {
+      document.querySelectorAll(".dash-nav button").forEach(b => b.classList.toggle("active", b === btn));
+      $("cases-panel").hidden = btn.dataset.panel !== "cases-panel";
+      $("categories-panel").hidden = btn.dataset.panel !== "categories-panel";
+      $("case-editor").hidden = true;
+    }));
+    $("add-case").addEventListener("click", () => openEditor());
+    $("cancel-case").addEventListener("click", closeEditor);
+    $("case-filter").addEventListener("change", renderCases);
+    $("case-title").addEventListener("input", () => { if (!$("case-id").value || !$("case-slug").dataset.touched) $("case-slug").value = slugify($("case-title").value); });
+    $("case-slug").addEventListener("input", () => $("case-slug").dataset.touched = "1");
+    $("case-form").addEventListener("submit", saveCase);
+    $("category-form").addEventListener("submit", addCategory);
+    $("case-before").addEventListener("change", () => previewFile("case-before", "before-preview"));
+    $("case-after").addEventListener("change", () => previewFile("case-after", "after-preview"));
+    $("case-list").addEventListener("click", async e => {
+      const btn = e.target.closest("button[data-action]");
+      if (!btn) return;
+      const item = cases.find(c => c.id === btn.dataset.id);
+      if (!item) return;
+      if (btn.dataset.action === "edit") openEditor(item);
+      if (btn.dataset.action === "delete") await deleteCase(item);
+      if (btn.dataset.action === "toggle") await togglePublish(item);
+    });
+    $("category-list").addEventListener("click", async e => {
+      const btn = e.target.closest("button[data-id]");
+      if (btn) await deleteCategory(btn.dataset.id);
+    });
+  }
+
+  async function loadAll() {
+    message("Loading cases…");
+    const [catRes, caseRes] = await Promise.all([
+      db.from("case_categories").select("*").order("sort_order").order("name"),
+      db.from("clinical_cases").select("*").order("sort_order").order("created_at", {ascending:false})
+    ]);
+    if (catRes.error || caseRes.error) {
+      message("Could not load data: " + (catRes.error || caseRes.error).message, true);
+      return;
+    }
+    categories = catRes.data || [];
+    cases = caseRes.data || [];
+    renderCategories();
+    renderCategoryOptions();
+    renderCases();
+  }
+
+  function renderCases() {
+    const filter = $("case-filter").value;
+    const visible = cases.filter(c => filter === "all" || (filter === "published" ? c.published : !c.published));
+    $("case-list").innerHTML = visible.length ? visible.map(c => {
+      const cat = categories.find(x => x.id === c.category_id);
+      const image = publicUrl(c.after_image_path || c.before_image_path);
+      return '<article class="case-item"><img class="case-thumb" src="' + escapeHtml(image) + '" alt="" onerror="this.style.visibility=\'hidden\'"><div><h3>' + escapeHtml(c.title) + '</h3><div class="case-meta">' + escapeHtml(cat?.name || "Uncategorized") + ' · ' + (c.featured ? "Featured · " : "") + '<span class="case-status ' + (c.published ? "live" : "") + '">' + (c.published ? "PUBLISHED" : "DRAFT / PRIVATE") + '</span></div></div><div class="case-actions"><button class="case-btn" data-action="edit" data-id="' + c.id + '">Edit</button><button class="case-btn" data-action="toggle" data-id="' + c.id + '">' + (c.published ? "Unpublish" : "Publish") + '</button><button class="case-btn danger" data-action="delete" data-id="' + c.id + '">Delete</button></div></article>';
+    }).join("") : '<div class="case-empty">No clinical cases in this filter yet. Select “Add New Case” to create one.</div>';
+    if (visible.length) message(visible.length + " case(s) shown.");
+  }
+
+  function renderCategories() {
+    $("category-list").innerHTML = categories.length ? categories.map(c => '<div class="category-row"><span>' + escapeHtml(c.name) + '</span><button class="case-btn danger" type="button" data-id="' + c.id + '">Delete</button></div>').join("") : '<p class="muted">No categories yet.</p>';
+  }
+  function renderCategoryOptions(selected = "") {
+    $("case-category").innerHTML = '<option value="">Uncategorized</option>' + categories.map(c => '<option value="' + c.id + '">' + escapeHtml(c.name) + '</option>').join("");
+    $("case-category").value = selected || "";
+  }
+
+  async function addCategory(e) {
+    e.preventDefault();
+    const name = $("category-name").value.trim();
+    if (!name) return;
+    const slug = slugify(name);
+    const { error } = await db.from("case_categories").insert({name, slug, sort_order: categories.length});
+    if (error) return alert("Category could not be saved: " + error.message);
+    $("category-name").value = "";
+    await loadAll();
+  }
+  async function deleteCategory(id) {
+    const cat = categories.find(c => c.id === id);
+    if (!cat || !confirm('Delete category "' + cat.name + '"? Existing cases will become uncategorized.')) return;
+    const { error } = await db.from("case_categories").delete().eq("id", id);
+    if (error) return alert("Category could not be deleted: " + error.message);
+    await loadAll();
+  }
+
+  function openEditor(item = null) {
+    editing = item;
+    $("case-form").reset();
+    $("case-id").value = item?.id || "";
+    $("editor-title").textContent = item ? "Edit Clinical Case" : "Add Clinical Case";
+    $("case-title").value = item?.title || "";
+    $("case-slug").value = item?.slug || "";
+    $("case-slug").dataset.touched = item ? "1" : "";
+    renderCategoryOptions(item?.category_id || "");
+    $("case-order").value = item?.sort_order ?? cases.length;
+    $("case-summary").value = item?.summary || "";
+    $("case-diagnosis").value = item?.diagnosis || "";
+    $("case-treatment").value = item?.treatment || "";
+    $("case-outcome").value = item?.outcome || "";
+    $("case-featured").checked = !!item?.featured;
+    $("case-published").checked = !!item?.published;
+    existingBefore = item?.before_image_path || null;
+    existingAfter = item?.after_image_path || null;
+    $("case-before").value = "";
+    $("case-after").value = "";
+    setPreview("before-preview", existingBefore);
+    setPreview("after-preview", existingAfter);
+    $("editor-message").textContent = "";
+    $("cases-panel").hidden = true;
+    $("categories-panel").hidden = true;
+    $("case-editor").hidden = false;
+    document.querySelectorAll(".dash-nav button").forEach(b => b.classList.remove("active"));
+    $("editor-title").scrollIntoView({behavior:"smooth",block:"start"});
+  }
+  function closeEditor() {
+    $("case-editor").hidden = true;
+    $("cases-panel").hidden = false;
+    document.querySelector('[data-panel="cases-panel"]').classList.add("active");
+    editing = null;
+  }
+  function previewFile(inputId, previewId) {
+    const file = $(inputId).files[0];
+    if (!file) return;
+    if (!allowedTypes.includes(file.type) || file.size > MAX_BYTES) {
+      alert("Please select a JPG, PNG, or WebP image no larger than 10 MB.");
+      $(inputId).value = "";
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    $(previewId).innerHTML = '<img alt="Selected image preview" src="' + url + '">';
+  }
+  async function uploadImage(file, side) {
+    if (!file) return null;
+    if (!allowedTypes.includes(file.type) || file.size > MAX_BYTES) throw new Error("Images must be JPG, PNG, or WebP and no larger than 10 MB.");
+    const ext = file.type === "image/jpeg" ? "jpg" : file.type === "image/png" ? "png" : "webp";
+    const path = "cases/" + crypto.randomUUID() + "-" + side + "." + ext;
+    const { error } = await db.storage.from(BUCKET).upload(path, file, {cacheControl:"3600", upsert:false, contentType:file.type});
+    if (error) throw error;
+    return path;
+  }
+  async function saveCase(e) {
+    e.preventDefault();
+    const btn = $("save-case");
+    btn.disabled = true;
+    $("editor-message").textContent = "Saving case and uploading selected images…";
+    let newBefore = null, newAfter = null;
+    try {
+      const title = $("case-title").value.trim();
+      const slug = slugify($("case-slug").value.trim());
+      if (!title || !slug) throw new Error("Title and URL slug are required.");
+      const featured = $("case-featured").checked;
+      if (featured && !editing?.featured) {
+        const count = cases.filter(c => c.featured).length;
+        if (count >= 10) throw new Error("A maximum of 10 featured cases is allowed.");
+      }
+      newBefore = await uploadImage($("case-before").files[0], "before");
+      newAfter = await uploadImage($("case-after").files[0], "after");
+      const payload = {
+        title, slug, category_id: $("case-category").value || null,
+        summary: $("case-summary").value.trim() || null,
+        diagnosis: $("case-diagnosis").value.trim() || null,
+        treatment: $("case-treatment").value.trim() || null,
+        outcome: $("case-outcome").value.trim() || null,
+        before_image_path: newBefore || existingBefore,
+        after_image_path: newAfter || existingAfter,
+        featured, published: $("case-published").checked,
+        sort_order: Math.max(0, Number.parseInt($("case-order").value || "0", 10))
+      };
+      const result = editing
+        ? await db.from("clinical_cases").update(payload).eq("id", editing.id)
+        : await db.from("clinical_cases").insert(payload);
+      if (result.error) throw result.error;
+      const replaced = [];
+      if (newBefore && existingBefore) replaced.push(existingBefore);
+      if (newAfter && existingAfter) replaced.push(existingAfter);
+      if (replaced.length) await db.storage.from(BUCKET).remove(replaced);
+      await loadAll();
+      closeEditor();
+    } catch (err) {
+      const orphaned = [newBefore,newAfter].filter(Boolean);
+      if (orphaned.length) await db.storage.from(BUCKET).remove(orphaned);
+      $("editor-message").textContent = err.message || "Unable to save this case.";
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function togglePublish(item) {
+    if (!item.published && !confirm("Publish this case to the public portfolio? Ensure all images are consented and anonymized.")) return;
+    const { error } = await db.from("clinical_cases").update({published:!item.published}).eq("id",item.id);
+    if (error) return alert("Publication status could not be changed: " + error.message);
+    await loadAll();
+  }
+  async function deleteCase(item) {
+    if (!confirm('Permanently delete "' + item.title + '" and its uploaded images?')) return;
+    const { error } = await db.from("clinical_cases").delete().eq("id",item.id);
+    if (error) return alert("Case could not be deleted: " + error.message);
+    const paths = [item.before_image_path,item.after_image_path].filter(Boolean);
+    if (paths.length) {
+      const { error: storageError } = await db.storage.from(BUCKET).remove(paths);
+      if (storageError) alert("Case deleted, but an image file could not be removed from Storage: " + storageError.message);
+    }
+    await loadAll();
+  }
+  document.addEventListener("DOMContentLoaded", initCases);
+})();
