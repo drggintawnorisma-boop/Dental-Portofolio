@@ -14,3 +14,35 @@
 @media(max-width:420px){.section-wrap,.site-header{width:calc(100% - 30px)}.brand strong{font-size:18px}.brand small{font-size:7px;letter-spacing:1.2px}.hero h1{font-size:clamp(40px,11vw,48px)}.hero-portrait{height:285px}.portrait-orbit{width:235px}.portrait-placeholder{width:70%;margin-right:5%}.hero-actions .button{padding:10px 13px;font-size:10px}.case-card{flex-basis:86%}.about-image{width:86%;height:245px}.mobile-menu{left:9px;right:9px;border-radius:17px}.mobile-menu a{font-size:8px}.mobile-menu a span{font-size:18px}.contact{padding:24px 19px}.contact h2{font-size:28px}}
 @media print{body{background:white}.site-header,.site-footer,.mobile-menu,.mobile-menu-backdrop,.mobile-drawer,.scroll-progress,.cv-topline .button{display:none!important}.cv-content{width:100%;max-width:none;padding:0}.cv-section{break-inside:avoid}.page-intro{padding:0 0 20px}.page-intro h1{font-size:38px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.reveal{opacity:1;filter:none;transform:none}.scroll-progress{display:none}}
+
+
+/* Responsive refinement pass — tablet balance, compact phones, and safe-area spacing. */
+@media (min-width:761px) and (max-width:1024px){
+  .site-header{width:calc(100% - 48px);gap:16px}
+  .brand{min-width:165px}.brand strong{font-size:20px}
+  .desktop-nav{gap:16px}.desktop-nav a{font-size:11px}
+  .header-cta{padding:11px 16px;font-size:11px}
+  .hero{grid-template-columns:1fr .9fr;min-height:500px}
+  .hero-copy{padding-left:2%}.hero h1{font-size:clamp(48px,5.4vw,62px)}
+  .hero-portrait{height:390px}.portrait-placeholder{width:78%}
+  .about{gap:38px}.case-grid{gap:16px}
+}
+@media (max-width:420px){
+  .section-wrap{width:calc(100% - 30px)}.site-header{width:calc(100% - 30px)}
+  .brand strong{font-size:18px}.brand small{font-size:7px;letter-spacing:1.2px}
+  .hero h1{font-size:clamp(40px,11vw,48px)}.hero-portrait{height:285px}
+  .portrait-orbit{width:235px}.portrait-placeholder{width:70%;margin-right:5%}
+  .hero-actions .button{padding:10px 13px;font-size:10px}
+  .case-card{flex-basis:86%}.about-image{width:86%;height:245px}
+  .mobile-menu{left:9px;right:9px;border-radius:17px}
+  .mobile-menu a{font-size:8px}.mobile-menu a span{font-size:18px}
+  .contact{padding:24px 19px}.contact h2{font-size:28px}
+}
+@media (max-width:760px){
+  body{overflow-x:hidden;padding-bottom:0}
+  .section-pad{scroll-margin-top:76px}
+  .page-intro h1{font-size:clamp(43px,10vw,62px)}
+  .cv-content{padding-top:14px;padding-bottom:60px}
+  .cv-section{padding:22px 0}.cv-section h3{font-size:25px}
+  .contact-page{padding-bottom:45px}
+}
