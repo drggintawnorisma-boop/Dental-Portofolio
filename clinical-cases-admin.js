@@ -17,6 +17,58 @@
     { name: "Preventive Dentistry", summary: "A preventive dental case focused on maintaining oral health and reducing the risk of future dental disease." }
   ];
   const SUMMARY_BY_CATEGORY = Object.fromEntries(DEFAULT_CATEGORIES.map(item => [item.name.toLowerCase(), item.summary]));
+  const FIELD_GUIDANCE = {
+    "restorative dentistry": {
+      diagnosis: "Describe the affected tooth/teeth, extent of structural damage, clinical findings, and relevant diagnostic findings.",
+      treatment: "Describe the restorative procedure, materials used, isolation, preparation, and key treatment steps.",
+      outcome: "Describe the restoration's appearance, marginal integrity, function, patient response, and follow-up if available."
+    },
+    "endodontics": {
+      diagnosis: "Document the pulpal and periapical diagnosis, relevant symptoms, clinical tests, and radiographic findings.",
+      treatment: "Describe the endodontic procedure, canal preparation and disinfection, obturation, and coronal restoration where applicable.",
+      outcome: "Document symptom resolution, clinical or radiographic review findings, healing status, and follow-up plan."
+    },
+    "prosthodontics": {
+      diagnosis: "Describe the missing or compromised teeth, condition of supporting structures, occlusion, and functional or aesthetic concerns.",
+      treatment: "Describe the prosthesis or rehabilitation provided, design, materials, clinical stages, and relevant laboratory steps.",
+      outcome: "Describe fit, retention, stability, occlusion, comfort, aesthetics, and patient adaptation at review."
+    },
+    "periodontics": {
+      diagnosis: "Document periodontal findings such as probing depths, attachment levels, bleeding, mobility, and relevant radiographic findings.",
+      treatment: "Describe periodontal therapy performed, instrumentation or procedures, oral hygiene measures, and maintenance plan.",
+      outcome: "Document changes in periodontal parameters, tissue response, inflammation control, and maintenance recommendations."
+    },
+    "orthodontics": {
+      diagnosis: "Describe the malocclusion, dental alignment, arch relationships, and relevant clinical or cephalometric findings.",
+      treatment: "Describe the orthodontic appliance or mechanics used, treatment objectives, and key stages completed.",
+      outcome: "Describe changes in alignment and occlusion, progress toward treatment objectives, and retention or follow-up plan."
+    },
+    "oral surgery": {
+      diagnosis: "Describe the oral or dentoalveolar condition, clinical findings, relevant imaging, and indication for surgery.",
+      treatment: "Describe the surgical procedure and key steps, relevant technique, and postoperative instructions.",
+      outcome: "Document healing, symptom changes, complications if any, and postoperative review findings."
+    },
+    "pediatric dentistry": {
+      diagnosis: "Describe the child's dental condition, affected teeth, relevant clinical findings, and caries or developmental assessment.",
+      treatment: "Describe the procedure, materials or preventive measures used, and any child-specific behavior guidance provided.",
+      outcome: "Document treatment response, restoration or preventive result, child/parent feedback, and recall plan."
+    },
+    "aesthetic dentistry": {
+      diagnosis: "Describe the patient's aesthetic concerns, tooth condition, smile characteristics, and relevant functional considerations.",
+      treatment: "Describe the aesthetic procedure, treatment planning, materials or techniques used, and conservative considerations.",
+      outcome: "Describe the aesthetic changes, symmetry, shade or contour result, function, and patient feedback."
+    },
+    "dental implant": {
+      diagnosis: "Describe the edentulous site, bone and soft-tissue condition, prosthetic considerations, and relevant imaging or assessment.",
+      treatment: "Describe the implant or prosthetic stages completed, planning approach, components used, and relevant surgical or restorative steps.",
+      outcome: "Document healing or integration assessment, prosthetic function, soft-tissue response, and maintenance or follow-up plan."
+    },
+    "preventive dentistry": {
+      diagnosis: "Describe the patient's oral health risk factors, plaque or caries risk, periodontal status, and relevant clinical findings.",
+      treatment: "Describe preventive interventions such as oral hygiene instruction, fluoride, sealants, dietary counselling, or professional cleaning.",
+      outcome: "Document the patient's response, preventive findings at review, behavior changes, and recommended recall interval."
+    }
+  };
   let db, categories = [], cases = [], editing = null;
   let existingBefore = null, existingAfter = null;
 
@@ -101,13 +153,21 @@
 
   function autofillSummary() {
     const selected = categories.find(item => item.id === $("case-category").value);
-    const summary = selected ? SUMMARY_BY_CATEGORY[selected.name.trim().toLowerCase()] : "";
+    const key = selected ? selected.name.trim().toLowerCase() : "";
+    const summary = SUMMARY_BY_CATEGORY[key] || "";
     const field = $("case-summary");
-    if (!summary) return;
-    if (!field.value.trim() || field.dataset.autofilled === "true") {
+    if (summary && (!field.value.trim() || field.dataset.autofilled === "true")) {
       field.value = summary;
       field.dataset.autofilled = "true";
     }
+    updateFieldGuidance(key);
+  }
+
+  function updateFieldGuidance(key) {
+    const guidance = FIELD_GUIDANCE[key] || {};
+    $("case-diagnosis").placeholder = guidance.diagnosis || "Describe the clinical diagnosis and relevant findings.";
+    $("case-treatment").placeholder = guidance.treatment || "Describe the treatment performed, materials, and key clinical steps.";
+    $("case-outcome").placeholder = guidance.outcome || "Describe the documented clinical outcome and follow-up findings.";
   }
 
   async function loadAll() {
@@ -179,6 +239,7 @@
     $("case-diagnosis").value = item?.diagnosis || "";
     $("case-treatment").value = item?.treatment || "";
     $("case-outcome").value = item?.outcome || "";
+    updateFieldGuidance(item?.category_id ? categories.find(cat => cat.id === item.category_id)?.name.toLowerCase() : "");
     $("case-featured").checked = !!item?.featured;
     $("case-published").checked = !!item?.published;
     existingBefore = item?.before_image_path || null;
